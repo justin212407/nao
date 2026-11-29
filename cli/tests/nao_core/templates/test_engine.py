@@ -362,10 +362,13 @@ class TestTemplateEngine:
         mock_generate.assert_called_once_with(BEDROCK_MODEL, "summarize this")
 
     @pytest.mark.parametrize("aws_profile", [None, "analytics"])
-    def test_generate_bedrock_uses_explicit_aws_credentials(self, tmp_path: Path, monkeypatch, aws_profile):
+    def test_generate_bedrock_uses_configured_aws_credentials(self, tmp_path: Path, monkeypatch, aws_profile):
         """Bedrock client should use configured credentials and region when provided."""
         llm_config = _bedrock_llm(aws_region="us-west-2")
         llm_config.providers[0].aws_profile = aws_profile
+        if aws_profile:
+            llm_config.providers[0].access_key = None
+            llm_config.providers[0].secret_key = None
         engine = TemplateEngine(project_path=tmp_path, llm_config=llm_config)
 
         fake_client = MagicMock()
@@ -378,11 +381,11 @@ class TestTemplateEngine:
 
         assert rendered == "Bedrock summary"
         fake_boto3.Session.assert_called_once_with(profile_name=aws_profile)
+        credentials = {} if aws_profile else {"aws_access_key_id": "AKIA_TEST", "aws_secret_access_key": "SECRET_TEST"}
         fake_boto3.Session.return_value.client.assert_called_once_with(
             "bedrock-runtime",
             region_name="us-west-2",
-            aws_access_key_id="AKIA_TEST",
-            aws_secret_access_key="SECRET_TEST",
+            **credentials,
         )
         fake_client.converse.assert_called_once_with(
             modelId=BEDROCK_MODEL,
